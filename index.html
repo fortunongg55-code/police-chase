@@ -1,158 +1,146 @@
-
- CHASE 3D</title>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>POLICE CHASE 3D</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#080d18;color:white;font-family:Arial,sans-serif;overflow:hidden;touch-action:none}
-canvas{display:block;width:100vw;height:100dvh}
-#hud{position:absolute;top:12px;left:0;width:100%;display:flex;justify-content:space-around;pointer-events:none;font-weight:bold;text-shadow:0 2px 5px black}
-#message{position:absolute;top:38%;width:100%;text-align:center;font-size:25px;font-weight:bold;text-shadow:0 3px 8px black;pointer-events:none}
-#controls{position:absolute;bottom:24px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 22px}
-.group{display:flex;gap:12px}
-button{border:2px solid #ffffff66;background:#17263cdd;color:white;border-radius:16px;width:68px;height:68px;font-size:25px;font-weight:bold;touch-action:none}
-button:active{background:#2879d9}
-#restart{position:absolute;top:55%;left:50%;transform:translateX(-50%);display:none;width:170px;height:52px;font-size:17px}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;color:white;pointer-events:none}
+.panel{background:#101827d9;border:1px solid #ffffff30;border-radius:12px;padding:9px 12px;font-weight:bold;font-size:14px}
+#controls{position:fixed;left:0;right:0;bottom:16px;display:flex;justify-content:space-between;align-items:end;padding:0 16px;pointer-events:none}
+.group{display:flex;gap:10px;pointer-events:auto}
+.ctrl{width:68px;height:68px;border:1px solid #ffffff65;border-radius:18px;background:#17263bdc;color:white;font-size:26px;font-weight:bold;box-shadow:0 5px 16px #0008;touch-action:none;user-select:none;-webkit-user-select:none}
+.ctrl:active,.ctrl.down{background:#2875c9}
+#center{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#07101dcc;color:white;text-align:center;padding:24px}
+#box{max-width:340px;background:#142238;border:1px solid #ffffff35;border-radius:20px;padding:24px}
+#box h1{margin:0 0 10px;font-size:27px}#box p{line-height:1.45;color:#d5e2f2}
+.action{border:0;border-radius:12px;padding:13px 22px;background:#2385e8;color:white;font-size:17px;font-weight:bold}
+#hint{position:fixed;bottom:96px;left:0;right:0;text-align:center;color:#fff9;font-size:12px;pointer-events:none}
 </style>
 </head>
 <body>
-<canvas id="game"></canvas>
+<div id="game"></div>
 <div id="hud">
- <div>🏁 <span id="score">0</span></div>
- <div>🚓 POLICE CHASE 3D</div>
- <div>⚡ <span id="speed">0</span></div>
+ <div class="panel">🚗 POLICE CHASE 3D</div>
+ <div class="panel">Очки: <span id="score">0</span></div>
 </div>
-<div id="message">НАЖМИ СТАРТ</div>
-<button id="restart">НАЧАТЬ ЗАНОВО</button>
+<div id="hint">Удерживай кнопки для управления</div>
 <div id="controls">
  <div class="group">
-  <button id="left">◀</button>
-  <button id="right">▶</button>
+  <button class="ctrl" data-control="left" aria-label="Влево">◀</button>
+  <button class="ctrl" data-control="right" aria-label="Вправо">▶</button>
  </div>
  <div class="group">
-  <button id="back">▼</button>
-  <button id="forward">▲</button>
+  <button class="ctrl" data-control="back" aria-label="Назад">▼</button>
+  <button class="ctrl" data-control="forward" aria-label="Вперёд">▲</button>
  </div>
 </div>
+<div id="center">
+ <div id="box">
+  <h1 id="title">POLICE CHASE 3D</h1>
+  <p id="message">Управляй машиной, объезжай препятствия и уходи от полиции. На телефоне удерживай кнопки на экране.</p>
+  <button class="action" id="start">НАЧАТЬ ИГРУ</button>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const canvas=document.getElementById("game");
-const ctx=canvas.getContext("2d");
-const scoreEl=document.getElementById("score");
-const speedEl=document.getElementById("speed");
-const message=document.getElementById("message");
-const restart=document.getElementById("restart");
-let W,H,player=0,road=0,speed=0,score=0,police=0;
-let running=false,crash=false,explosion=0;
-let keys={left:false,right:false,forward:false,back:false};
-let obstacles=[];
-function resize(){
- W=canvas.width=innerWidth*devicePixelRatio;
- H=canvas.height=innerHeight*devicePixelRatio;
- ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
- W=innerWidth;H=innerHeight;
-}
-addEventListener("resize",resize);resize();
-
-function hold(id,key){
- const b=document.getElementById(id);
- b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
- ["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,e=>{keys[key]=false}));
-}
-hold("left","left");hold("right","right");
-hold("forward","forward");hold("back","back");
-
-function start(){
- player=0;road=0;speed=0;score=0;police=0;
- obstacles=[];crash=false;explosion=0;running=true;
- message.textContent="";restart.style.display="none";
-}
-restart.onclick=start;
-
-function roadWidth(y){return 70+(y/H)*W*.72}
-function center(y){return W/2+Math.sin(road*.0008)*W*.12}
-function car(x,y,color,policeCar=false){
- ctx.save();ctx.translate(x,y);
- ctx.fillStyle="#080a0d";
- ctx.fillRect(-17,12,7,18);ctx.fillRect(10,12,7,18);
- ctx.fillStyle=color;ctx.fillRect(-15,-24,30,52);
- ctx.fillStyle="#a9d9ef";ctx.fillRect(-10,-17,20,13);
- ctx.fillStyle="#19222d";ctx.fillRect(-10,3,20,12);
- if(policeCar){
-  ctx.fillStyle="#fff";ctx.fillRect(-10,-27,20,5);
-  ctx.fillStyle="#ff2020";ctx.fillRect(-10,-31,9,4);
-  ctx.fillStyle="#247bff";ctx.fillRect(1,-31,9,4);
+(() => {
+ const root=document.getElementById('game');
+ const overlay=document.getElementById('center'), startBtn=document.getElementById('start');
+ const scoreEl=document.getElementById('score');
+ if(!window.THREE){document.getElementById('message').textContent='Для загрузки 3D-графики нужен интернет. Открой файл в браузере с подключением к сети.';return;}
+ const scene=new THREE.Scene(); scene.background=new THREE.Color(0x91c9ee); scene.fog=new THREE.Fog(0x91c9ee,35,125);
+ const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,180);
+ camera.position.set(0,7,12); camera.lookAt(0,0,-8);
+ const renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true;
+ root.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x526070,2));
+ const sun=new THREE.DirectionalLight(0xffffff,1.4);sun.position.set(-5,12,8);sun.castShadow=true;scene.add(sun);
+ const mat=(color)=>new THREE.MeshStandardMaterial({color,roughness:.8});
+ const road=new THREE.Mesh(new THREE.PlaneGeometry(12,180),mat(0x343b45));road.rotation.x=-Math.PI/2;road.position.z=-55;road.receiveShadow=true;scene.add(road);
+ const grass=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x4b9252));grass.rotation.x=-Math.PI/2;grass.position.set(0,-.04,-55);scene.add(grass);
+ const lines=[];
+ for(let z=8;z>-120;z-=8){for(let x of [-2,2]){let m=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,3.2),mat(0xf5f1d8));m.position.set(x,.025,z);scene.add(m);lines.push(m);}}
+ function car(color, police=false){
+   const g=new THREE.Group();
+   const body=new THREE.Mesh(new THREE.BoxGeometry(1.45,.62,2.7),mat(color));body.position.y=.62;body.castShadow=true;g.add(body);
+   const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.05,.55,1.25),mat(police?0x17263b:0x9fc8d9));cabin.position.set(0,1.16,-.1);g.add(cabin);
+   const wheelMat=mat(0x111111);
+   for(let x of [-.78,.78])for(let z of [-.85,.85]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.18,12),wheelMat);w.rotation.z=Math.PI/2;w.position.set(x,.35,z);g.add(w);}
+   if(police){let bar=new THREE.Mesh(new THREE.BoxGeometry(.72,.12,.22),mat(0xe8f2ff));bar.position.set(0,1.48,-.1);g.add(bar);
+    let red=new THREE.Mesh(new THREE.BoxGeometry(.3,.14,.24),mat(0xff2222));red.position.set(-.19,1.5,-.1);g.add(red);
+    let blue=new THREE.Mesh(new THREE.BoxGeometry(.3,.14,.24),mat(0x2277ff));blue.position.set(.19,1.5,-.1);g.add(blue);}
+   return g;
  }
- ctx.restore();
-}
+ const player=car(0x1688ff);player.position.set(0,0,4);scene.add(player);
+ const cops=[car(0xffffff,true),car(0xffffff,true)];cops[0].position.set(-2.2,0,13);cops[1].position.set(2.2,0,19);cops.forEach(c=>scene.add(c));
+ const obstacles=[];
+ function spawnObstacle(z){let o=car([0xf0a020,0x27b36a,0xb14ce0][Math.floor(Math.random()*3)]);o.scale.set(.88,.88,.88);o.position.set((Math.random()*2-1)*3.8,0,z);scene.add(o);obstacles.push(o);}
+ for(let i=0;i<7;i++)spawnObstacle(-18-i*17);
+ const trees=[];
+ for(let z=10;z>-130;z-=9)for(let x of [-9,9]){let t=new THREE.Group();let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,1.4,7),mat(0x76502e));trunk.position.y=.7;t.add(trunk);let crown=new THREE.Mesh(new THREE.ConeGeometry(1.1,2.7,7),mat(0x24713b));crown.position.y=2.45;t.add(crown);t.position.set(x+(Math.random()-.5)*2,0,z);scene.add(t);trees.push(t);}
+ const keys={left:false,right:false,forward:false,back:false};
+ document.querySelectorAll('[data-control]').forEach(btn=>{
+   const key=btn.dataset.control;
+   const down=e=>{e.preventDefault();keys[key]=true;btn.classList.add('down');try{btn.setPointerCapture(e.pointerId)}catch(_){}};
+   const up=e=>{e.preventDefault();keys[key]=false;btn.classList.remove('down')};
+   btn.addEventListener('pointerdown',down);btn.addEventListener('pointerup',up);
+   btn.addEventListener('pointercancel',up);btn.addEventListener('lostpointercapture',up);
+   btn.addEventListener('contextmenu',e=>e.preventDefault());
+ });
+ addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=true;if(['ArrowRight','d','D'].includes(e.key))keys.right=true;if(['ArrowUp','w','W'].includes(e.key))keys.forward=true;if(['ArrowDown','s','S'].includes(e.key))keys.back=true;});
+ addEventListener('keyup',e=>{if(['ArrowLeft','a','A'].includes(e.key))keys.left=false;if(['ArrowRight','d','D'].includes(e.key))keys.right=false;if(['ArrowUp','w','W'].includes(e.key))keys.forward=false;if(['ArrowDown','s','S'].includes(e.key))keys.back=false;});
+ let running=false,score=0,last=0,speed=.32,frame=0;
 
-function draw(){
- ctx.fillStyle="#172d22";ctx.fillRect(0,0,W,H);
- ctx.fillStyle="#30343b";
- ctx.beginPath();
- ctx.moveTo(center(0)-roadWidth(0)/2,0);
- ctx.lineTo(center(H)-roadWidth(H)/2,H);
- ctx.lineTo(center(H)+roadWidth(H)/2,H);
- ctx.lineTo(center(0)+roadWidth(0)/2,0);
- ctx.closePath();ctx.fill();
-
- ctx.strokeStyle="#eee";ctx.lineWidth=4;
- for(let side of [-1,1]){
-  ctx.beginPath();
-  ctx.moveTo(center(0)+side*roadWidth(0)/2,0);
-  ctx.lineTo(center(H)+side*roadWidth(H)/2,H);
-  ctx.stroke();
- }
- ctx.strokeStyle="#e8d36a";ctx.lineWidth=3;
- for(let y=(road%100)-100;y<H;y+=100){
-  let x=center(y);
-  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+45);ctx.stroke();
- }
- for(let o of obstacles){
-  car(center(o.y)+o.x*roadWidth(o.y)*.38,o.y,o.color);
- }
- car(center(H*.82)+player*roadWidth(H*.82)*.35,H*.82,"#e51d31");
- if(police>0)car(center(H*.96),H*.96,"#e9e9e9",true);
- if(explosion>0){
-  ctx.fillStyle="#ff9b20";
-  for(let i=0;i<12;i++){
-   let a=i*Math.PI/6;
-   ctx.beginPath();ctx.arc(center(H*.82)+Math.cos(a)*explosion*3,H*.82+Math.sin(a)*explosion*3,4,0,Math.PI*2);ctx.fill();
-  }
- }
-}
-
-function update(){
- if(running){
-  if(keys.forward)speed=Math.min(speed+0.12,12);
-  else if(keys.back)speed=Math.max(speed-0.18,0);
-  else speed=Math.max(speed-0.025,2);
-  if(keys.left)player=Math.max(player-0.035,-1);
-  if(keys.right)player=Math.min(player+0.035,1);
-  road+=speed;
-  score+=Math.round(speed/10);
-  if(Math.random()<.018)obstacles.push({x:(Math.random()*1.6)-.8,y:-40,color:["#e3a52c","#3c9bd9","#ddd"][Math.floor(Math.random()*3)]});
-  obstacles.forEach(o=>o.y+=speed*1.4);
-  obstacles=obstacles.filter(o=>o.y<H+60);
-  police=Math.min(police+0.0015,1);
-  if(score>100)police=Math.min(police+0.003,1);
-  for(let o of obstacles){
-   if(o.y>H*.76&&o.y<H*.9&&Math.abs(o.x-player)<.23){
-    running=false;crash=true;explosion=10;
-    message.textContent="💥 АВАРИЯ!";
-    restart.style.display="block";
+ // Небольшой мультяшный эффект столкновения: короткая вспышка и искры.
+ const bursts=[];
+ function burst(x,z){
+   const colors=[0xffb52e,0xff6b24,0xffe8a0];
+   for(let i=0;i<16;i++){
+     const particle=new THREE.Mesh(new THREE.SphereGeometry(.09+Math.random()*.08,6,6),
+       new THREE.MeshBasicMaterial({color:colors[i%colors.length]}));
+     particle.position.set(x+(Math.random()-.5)*.8,.6+Math.random()*.9,z+(Math.random()-.5)*.8);
+     scene.add(particle);
+     bursts.push({mesh:particle,vx:(Math.random()-.5)*.22,vy:Math.random()*.18,vz:(Math.random()-.5)*.22,life:22+Math.random()*12});
    }
-  }
-  if(police>.92){
-   running=false;
-   message.textContent="🚔 ПОЛИЦИЯ ПОЙМАЛА ТЕБЯ!";
-   restart.style.display="block";
-  }
-  scoreEl.textContent=score;
-  speedEl.textContent=Math.round(speed*10);
+   const flash=new THREE.PointLight(0xff8a24,3,7);flash.position.set(x,1,z);scene.add(flash);
+   bursts.push({mesh:flash,life:12,flash:true});
  }
- if(explosion>0)explosion--;
- draw();
- requestAnimationFrame(update);
-}
-update();
+ function reset(){score=0;speed=.32;scoreEl.textContent=score;player.position.x=0;obstacles.forEach((o,i)=>o.position.set((Math.random()*2-1)*3.8,0,-18-i*17));cops[0].position.set(-2.2,0,13);cops[1].position.set(2.2,0,19);}
+ function end(){running=false;overlay.style.display='flex';document.getElementById('title').textContent='ИГРА ОКОНЧЕНА';document.getElementById('message').textContent='Твой результат: '+score+' очков. Нажми, чтобы попробовать ещё раз.';startBtn.textContent='ИГРАТЬ СНОВА';}
+ function animate(t){requestAnimationFrame(animate);if(!running){renderer.render(scene,camera);return;}let dt=Math.min((t-last)/16.67||1,2);last=t;frame++;
+   const steer=(keys.right?1:0)-(keys.left?1:0);player.position.x=THREE.MathUtils.clamp(player.position.x+steer*.16*dt,-4.7,4.7);
+   if(keys.forward)speed=Math.min(.62,speed+.012*dt);else if(keys.back)speed=Math.max(.12,speed-.018*dt);else speed=THREE.MathUtils.lerp(speed,.32,.025*dt);
+   score+=Math.max(1,Math.round(speed*3));scoreEl.textContent=score;
+   lines.forEach(m=>{m.position.z+=speed*dt*2.1;if(m.position.z>12)m.position.z-=136;});
+   trees.forEach(o=>{o.position.z+=speed*dt*2.1;if(o.position.z>15)o.position.z-=144;});
+   obstacles.forEach(o=>{o.position.z+=speed*dt*2.2;if(o.position.z>12){o.position.z=-110-Math.random()*35;o.position.x=(Math.random()*2-1)*3.8;}if(Math.abs(o.position.z-player.position.z)<1.8&&Math.abs(o.position.x-player.position.x)<1.25){burst(player.position.x,player.position.z);end();}});
+   cops.forEach((c,i)=>{
+     c.position.z-=.015*dt;
+     c.position.x+=(player.position.x-c.position.x)*.012*dt;
+     // Если полицейская машина догнала игрока — немедленно завершить игру.
+     if(c.position.z<=player.position.z+2.0 && Math.abs(c.position.x-player.position.x)<1.9){
+       burst(player.position.x,player.position.z);end();
+     }
+     if(c.position.z<player.position.z-1)c.position.z=player.position.z+8+i*4;
+   });
+   for(let i=bursts.length-1;i>=0;i--){
+     const b=bursts[i];b.life-=dt;
+     if(!b.flash){b.mesh.position.x+=b.vx*dt;b.mesh.position.y+=b.vy*dt;b.mesh.position.z+=b.vz*dt;b.vy-=.012*dt;b.mesh.scale.multiplyScalar(.97);}
+     else b.mesh.intensity=Math.max(0,b.life*.25);
+     if(b.life<=0){scene.remove(b.mesh);if(b.mesh.material)b.mesh.material.dispose();bursts.splice(i,1);}
+   }
+   camera.position.x+=(player.position.x*.28-camera.position.x)*.05;camera.lookAt(player.position.x*.2,.3,-8);
+   renderer.render(scene,camera);
+ }
+ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ startBtn.addEventListener('click',()=>{reset();overlay.style.display='none';running=true;last=performance.now();});
+ requestAnimationFrame(animate);
+})();
 </script>
 </body>
 </html>
