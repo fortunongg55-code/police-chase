@@ -1,0 +1,164 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#080d18">
+<title>POLICE CHASE 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:white;font-family:Arial,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+#hud{position:absolute;top:12px;left:0;width:100%;display:flex;justify-content:space-around;pointer-events:none;font-weight:bold;text-shadow:0 2px 5px black}
+#message{position:absolute;top:38%;width:100%;text-align:center;font-size:25px;font-weight:bold;text-shadow:0 3px 8px black;pointer-events:none}
+#controls{position:absolute;bottom:24px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 22px}
+.group{display:flex;gap:12px}
+button{border:2px solid #ffffff66;background:#17263cdd;color:white;border-radius:16px;width:68px;height:68px;font-size:25px;font-weight:bold;touch-action:none}
+button:active{background:#2879d9}
+#restart{position:absolute;top:55%;left:50%;transform:translateX(-50%);display:none;width:170px;height:52px;font-size:17px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div>🏁 <span id="score">0</span></div>
+ <div>🚓 POLICE CHASE 3D</div>
+ <div>⚡ <span id="speed">0</span></div>
+</div>
+<div id="message">НАЖМИ СТАРТ</div>
+<button id="restart">НАЧАТЬ ЗАНОВО</button>
+<div id="controls">
+ <div class="group">
+  <button id="left">◀</button>
+  <button id="right">▶</button>
+ </div>
+ <div class="group">
+  <button id="back">▼</button>
+  <button id="forward">▲</button>
+ </div>
+</div>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score");
+const speedEl=document.getElementById("speed");
+const message=document.getElementById("message");
+const restart=document.getElementById("restart");
+let W,H,player=0,road=0,speed=0,score=0,police=0;
+let running=false,crash=false,explosion=0;
+let keys={left:false,right:false,forward:false,back:false};
+let obstacles=[];
+function resize(){
+ W=canvas.width=innerWidth*devicePixelRatio;
+ H=canvas.height=innerHeight*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ W=innerWidth;H=innerHeight;
+}
+addEventListener("resize",resize);resize();
+
+function hold(id,key){
+ const b=document.getElementById(id);
+ b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
+ ["pointerup","pointercancel","pointerleave"].forEach(ev=>b.addEventListener(ev,e=>{keys[key]=false}));
+}
+hold("left","left");hold("right","right");
+hold("forward","forward");hold("back","back");
+
+function start(){
+ player=0;road=0;speed=0;score=0;police=0;
+ obstacles=[];crash=false;explosion=0;running=true;
+ message.textContent="";restart.style.display="none";
+}
+restart.onclick=start;
+
+function roadWidth(y){return 70+(y/H)*W*.72}
+function center(y){return W/2+Math.sin(road*.0008)*W*.12}
+function car(x,y,color,policeCar=false){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle="#080a0d";
+ ctx.fillRect(-17,12,7,18);ctx.fillRect(10,12,7,18);
+ ctx.fillStyle=color;ctx.fillRect(-15,-24,30,52);
+ ctx.fillStyle="#a9d9ef";ctx.fillRect(-10,-17,20,13);
+ ctx.fillStyle="#19222d";ctx.fillRect(-10,3,20,12);
+ if(policeCar){
+  ctx.fillStyle="#fff";ctx.fillRect(-10,-27,20,5);
+  ctx.fillStyle="#ff2020";ctx.fillRect(-10,-31,9,4);
+  ctx.fillStyle="#247bff";ctx.fillRect(1,-31,9,4);
+ }
+ ctx.restore();
+}
+
+function draw(){
+ ctx.fillStyle="#172d22";ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="#30343b";
+ ctx.beginPath();
+ ctx.moveTo(center(0)-roadWidth(0)/2,0);
+ ctx.lineTo(center(H)-roadWidth(H)/2,H);
+ ctx.lineTo(center(H)+roadWidth(H)/2,H);
+ ctx.lineTo(center(0)+roadWidth(0)/2,0);
+ ctx.closePath();ctx.fill();
+
+ ctx.strokeStyle="#eee";ctx.lineWidth=4;
+ for(let side of [-1,1]){
+  ctx.beginPath();
+  ctx.moveTo(center(0)+side*roadWidth(0)/2,0);
+  ctx.lineTo(center(H)+side*roadWidth(H)/2,H);
+  ctx.stroke();
+ }
+ ctx.strokeStyle="#e8d36a";ctx.lineWidth=3;
+ for(let y=(road%100)-100;y<H;y+=100){
+  let x=center(y);
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+45);ctx.stroke();
+ }
+ for(let o of obstacles){
+  car(center(o.y)+o.x*roadWidth(o.y)*.38,o.y,o.color);
+ }
+ car(center(H*.82)+player*roadWidth(H*.82)*.35,H*.82,"#e51d31");
+ if(police>0)car(center(H*.96),H*.96,"#e9e9e9",true);
+ if(explosion>0){
+  ctx.fillStyle="#ff9b20";
+  for(let i=0;i<12;i++){
+   let a=i*Math.PI/6;
+   ctx.beginPath();ctx.arc(center(H*.82)+Math.cos(a)*explosion*3,H*.82+Math.sin(a)*explosion*3,4,0,Math.PI*2);ctx.fill();
+  }
+ }
+}
+
+function update(){
+ if(running){
+  if(keys.forward)speed=Math.min(speed+0.12,12);
+  else if(keys.back)speed=Math.max(speed-0.18,0);
+  else speed=Math.max(speed-0.025,2);
+  if(keys.left)player=Math.max(player-0.035,-1);
+  if(keys.right)player=Math.min(player+0.035,1);
+  road+=speed;
+  score+=Math.round(speed/10);
+  if(Math.random()<.018)obstacles.push({x:(Math.random()*1.6)-.8,y:-40,color:["#e3a52c","#3c9bd9","#ddd"][Math.floor(Math.random()*3)]});
+  obstacles.forEach(o=>o.y+=speed*1.4);
+  obstacles=obstacles.filter(o=>o.y<H+60);
+  police=Math.min(police+0.0015,1);
+  if(score>100)police=Math.min(police+0.003,1);
+  for(let o of obstacles){
+   if(o.y>H*.76&&o.y<H*.9&&Math.abs(o.x-player)<.23){
+    running=false;crash=true;explosion=10;
+    message.textContent="💥 АВАРИЯ!";
+    restart.style.display="block";
+   }
+  }
+  if(police>.92){
+   running=false;
+   message.textContent="🚔 ПОЛИЦИЯ ПОЙМАЛА ТЕБЯ!";
+   restart.style.display="block";
+  }
+  scoreEl.textContent=score;
+  speedEl.textContent=Math.round(speed*10);
+ }
+ if(explosion>0)explosion--;
+ draw();
+ requestAnimationFrame(update);
+}
+update();
+</script>
+</body>
+</html>
